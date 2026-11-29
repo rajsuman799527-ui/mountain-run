@@ -1,0 +1,288 @@
+// core.js - game logic with NO three.js dependency (so it can be unit-tested in node)
+
+export const CARS = {
+  'giulia-gtam': {
+    name: 'Giulia GTAm', year: 2021, file: 'assets/cars/2021_alfa_romeo_giulia_gtam_centro_stile.glb', len: 4.55, mb: 14,
+    tag: 'Track-bred sedan, carbon wings',
+    maxKmh: 315, accel: 10.8, grip: 25, brake: 28,
+    cls: 'A', hp: 540, t100: 3.6, handling: 86, country: 'ITALY', drive: 'RWD', cat: 'TRACK SEDANS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  '33-stradale': {
+    name: '33 Stradale', year: 2024, file: 'assets/cars/2024_alfa_romeo_33_stradale_ice.glb', len: 4.40, mb: 21,
+    tag: 'Modern V6 supercar',
+    maxKmh: 333, accel: 11.4, grip: 27, brake: 30,
+    cls: 'S', hp: 630, t100: 3.3, handling: 90, country: 'ITALY', drive: 'RWD', cat: 'SUPERCARS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  '4c-spider': {
+    name: '4C Spider', year: 2016, file: 'assets/cars/2016_alfa_romeo_4c_spider.glb', len: 3.99, mb: 11,
+    tag: 'Light carbon-tub roadster',
+    maxKmh: 257, accel: 8.8, grip: 23, brake: 25,
+    cls: 'B', hp: 240, t100: 4.5, handling: 80, country: 'ITALY', drive: 'RWD', cat: 'SPORTS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  '4c-launch': {
+    name: '4C Launch Edition', year: 2014, file: 'assets/cars/2014_alfa_romeo_4c_launch_edition_my15.glb', len: 3.99, mb: 10,
+    tag: 'Mid-engine coupe',
+    maxKmh: 258, accel: 8.8, grip: 23, brake: 25,
+    cls: 'B', hp: 240, t100: 4.5, handling: 80, country: 'ITALY', drive: 'RWD', cat: 'SPORTS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  'stradale-1967': {
+    name: '33 Stradale', year: 1967, file: 'assets/cars/alfa_romeo_stradale_1967.glb', len: 3.97, mb: 23,
+    tag: 'The original classic',
+    maxKmh: 260, accel: 7.2, grip: 19, brake: 21,
+    cls: 'C', hp: 230, t100: 5.5, handling: 62, country: 'ITALY', drive: 'RWD', cat: 'CLASSICS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  'arash-imperium': {
+    name: 'Imperium', year: 2021, file: 'assets/cars/2021_arash_imperium.glb', len: 4.70, mb: 5,
+    tag: 'British hybrid hypercar',
+    maxKmh: 340, accel: 12.2, grip: 28, brake: 31,
+    cls: 'S', hp: 1000, t100: 2.7, handling: 91, country: 'UK', drive: 'AWD', cat: 'HYPERCARS',
+    model: { yaw: -Math.PI / 2, scaleMul: 1, yOffset: 0 },   // model faces +X
+  },
+  'terzo-millennio': {
+    name: 'Terzo Millennio', year: 2017, file: 'assets/cars/2017_lamborghini_terzo_millennio.glb', len: 4.80, mb: 9,
+    tag: 'Electric concept, wild shape',
+    maxKmh: 320, accel: 11.8, grip: 27, brake: 30,
+    cls: 'S', hp: 820, t100: 2.8, handling: 88, country: 'ITALY', drive: 'AWD', cat: 'CONCEPTS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  'dbr22': {
+    name: 'DBR22', year: 2023, file: 'assets/cars/2023_aston_martin_dbr22.glb', len: 4.60, mb: 11,
+    tag: 'V12 open-top speedster',
+    maxKmh: 320, accel: 11.2, grip: 26, brake: 29,
+    cls: 'A', hp: 715, t100: 3.4, handling: 85, country: 'UK', drive: 'RWD', cat: 'SPEEDSTERS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+  'aeon-e': {
+    name: 'Aeon E', year: 2027, file: 'assets/cars/2027_tushek_aeon_e.glb', len: 4.90, mb: 6,
+    tag: 'Electric hypercar',
+    maxKmh: 330, accel: 12.0, grip: 28, brake: 31,
+    cls: 'S', hp: 1200, t100: 2.5, handling: 89, country: 'SLOVENIA', drive: 'AWD', cat: 'HYPERCARS',
+    model: { yaw: 0, scaleMul: 1, yOffset: 0 },
+  },
+};
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+export const wrapAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+/* ------------------------------------------------------------------ */
+export class Track {
+  constructor(d, margin = 1.0) {
+    this.n = d.n; this.x = d.x; this.z = d.z; this.y = d.y; this.hw = d.hw; this.yl = d.yl; this.yr = d.yr;
+    this.margin = margin;
+    const n = this.n;
+    this.s = new Float32Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this.s[i + 1] = this.s[i] + Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]);
+    }
+    this.length = this.s[n];
+  }
+  /** project point onto the closed polyline; hint = previous index (or -1 for global search) */
+  project(px, pz, hint = -1) {
+    const n = this.n;
+    let best = null;
+    const test = (i) => {
+      i = ((i % n) + n) % n;
+      const j = (i + 1) % n;
+      const ex = this.x[j] - this.x[i], ez = this.z[j] - this.z[i];
+      const l2 = ex * ex + ez * ez || 1e-6;
+      const t = clamp(((px - this.x[i]) * ex + (pz - this.z[i]) * ez) / l2, 0, 1);
+      const qx = this.x[i] + ex * t, qz = this.z[i] + ez * t;
+      const dx = px - qx, dz = pz - qz;
+      const dd = dx * dx + dz * dz;
+      if (!best || dd < best.dd) best = { i, j, t, dd, ex, ez, dx, dz, l2 };
+    };
+    if (hint >= 0) { for (let k = -25; k <= 25; k++) test(hint + k); }
+    if (hint < 0 || best.dd > 40 * 40) { best = null; for (let i = 0; i < n; i++) test(i); }
+    const { i, j, t, ex, ez, dx, dz } = best;
+    const el = Math.sqrt(best.l2);
+    const tx = ex / el, tz = ez / el;
+    const nx = -tz, nz = tx; // left normal
+    const d = dx * nx + dz * nz;
+    const hw = lerp(this.hw[i], this.hw[j], t);
+    const lim = hw - this.margin;
+    const yc = lerp(this.y[i], this.y[j], t);
+    const yl = lerp(this.yl[i], this.yl[j], t);
+    const yr = lerp(this.yr[i], this.yr[j], t);
+    const k = clamp(Math.abs(d) / Math.max(lim, 1), 0, 1);
+    const y = d >= 0 ? lerp(yc, yl, k) : lerp(yc, yr, k);
+    return { i, t, d, tx, tz, nx, nz, hw, lim, y, s: this.s[i] + (this.s[i + 1] - this.s[i]) * t };
+  }
+  heightAt(px, pz, hint = -1) { return this.project(px, pz, hint).y; }
+  /** world position / heading at a given sample index, with lateral offset */
+  pose(i, lateral = 0) {
+    const n = this.n; i = ((i % n) + n) % n;
+    const j = (i + 1) % n;
+    const ex = this.x[j] - this.x[i], ez = this.z[j] - this.z[i];
+    const l = Math.hypot(ex, ez);
+    const tx = ex / l, tz = ez / l;
+    return { x: this.x[i] - tz * lateral, z: this.z[i] + tx * lateral, y: this.y[i], yaw: Math.atan2(tx, tz), tx, tz, i };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+export class CarPhysics {
+  constructor(spec, track) {
+    this.spec = spec; this.track = track;
+    this.vmax = spec.maxKmh / 3.6;
+    this.reset(0);
+  }
+  reset(index, lateral = 0) {
+    const p = this.track.pose(index, lateral);
+    this.x = p.x; this.z = p.z; this.yaw = p.yaw; this.y = p.y + 0.0;
+    this.vx = 0; this.vz = 0;
+    this.steer = 0; this.yawRate = 0;
+    this.pitch = 0; this.roll = 0;
+    this.idx = p.i;
+    this.hit = 0; this.slip = 0; this.speed = 0; this.vl = 0; this.vt = 0;
+    this.throttle = 0; this.braking = 0; this.rpm = 1000; this.gear = 1;
+    this.lap = 0; this.lapTime = 0; this.bestTime = 0; this.lastTime = 0; this.running = false;
+    this.halfway = false; this.progress = 0; this.wrongWay = false;
+    this.prevIdx = p.i; this.lapEvent = 0;
+    this._proj = this.track.project(this.x, this.z, -1);
+    this.y = this._proj.y;
+  }
+  /** respawn on the road centre at current progress, facing track direction */
+  respawn() {
+    const p = this.track.pose(this._proj.i, 0);
+    this.x = p.x; this.z = p.z; this.yaw = p.yaw; this.vx = 0; this.vz = 0; this.yawRate = 0; this.steer = 0;
+    this.y = p.y;
+  }
+  /** input: {steer:-1..1 (+left), throttle:0..1, brake:0..1, handbrake:bool} */
+  step(dt, input) {
+    const sp = this.spec, tr = this.track;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const lx = Math.cos(this.yaw), lz = -Math.sin(this.yaw);
+    let vl = this.vx * fx + this.vz * fz;
+    let vt = this.vx * lx + this.vz * lz;
+    const av = Math.abs(vl);
+    let throttle = clamp(input.throttle, 0, 1);
+    const brake = clamp(input.brake, 0, 1);
+    if (input.tc && throttle > 0) throttle *= 1 - clamp((this.slip - 3) / 14, 0, 0.55); // traction control
+    const hb = !!input.handbrake;
+
+    // --- longitudinal
+    let a = 0;
+    if (throttle > 0) {
+      if (vl >= -0.5) a += sp.accel * throttle * (1 - Math.pow(clamp(vl / this.vmax, 0, 1), 1.7));
+      else a += sp.brake * throttle; // throttle while reversing = brake
+    }
+    if (brake > 0) {
+      if (vl > 0.6) a -= sp.brake * brake;
+      else a -= 6.5 * brake * (1 - clamp(-vl / 14, 0, 1)); // reverse
+    }
+    const drag = 0.0016 * vl * av + (av > 0.05 ? 0.25 * Math.sign(vl) : 0);
+    a -= drag;
+    if (hb) a -= 4 * Math.sign(vl) * Math.min(av, 1);
+    const oldvl = vl;
+    vl += a * dt;
+    // don't flip sign from friction/drag alone
+    if (throttle === 0 && brake === 0 && Math.sign(oldvl) !== Math.sign(vl)) vl = 0;
+
+    // --- steering (bicycle-ish, speed sensitive)
+    const target = clamp(input.steer, -1, 1);
+    const rate = Math.abs(target) > 0.01 ? 5.5 : 8.5;
+    this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
+    const dmax = 0.58 / (1 + Math.pow(av / 17, 1.35));
+    const delta = this.steer * dmax;
+    let yawRate = (vl / 2.6) * Math.tan(delta);
+    const maxLat = sp.grip * (hb ? 0.42 : 1) * (input.tc && !hb ? 1.08 : 1);
+    const capYaw = (maxLat * (hb ? 1.9 : 1.12)) / Math.max(av, 6);
+    yawRate = clamp(yawRate, -capYaw, capYaw);
+    if (av < 0.3) yawRate = 0;
+    this.yawRate += (yawRate - this.yawRate) * Math.min(1, dt * 14);
+    this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
+
+    // --- lateral grip (saturating)
+    const K = 13;
+    let dvt = clamp(vt * K, -maxLat, maxLat) * dt;
+    if (Math.abs(dvt) > Math.abs(vt)) dvt = vt;
+    vt -= dvt;
+    vl -= Math.abs(dvt) * 0.12 * Math.sign(vl); // scrub
+    this.slip = Math.abs(vt);
+
+    // --- rebuild velocity with the (rotated) basis
+    // vl, vt were expressed in the OLD basis; velocity is physical so keep world velocity from old basis
+    this.vx = fx * vl + lx * vt;
+    this.vz = fz * vl + lz * vt;
+    this.x += this.vx * dt; this.z += this.vz * dt;
+
+    // --- track limits (walls)
+    const pr = tr.project(this.x, this.z, this.idx);
+    this.idx = pr.i;
+    const lim = pr.lim - 1.0; // car half width
+    this.hit = Math.max(0, this.hit - dt * 3);
+    if (Math.abs(pr.d) > lim) {
+      const side = Math.sign(pr.d);
+      const over = Math.abs(pr.d) - lim;
+      this.x -= pr.nx * side * over; this.z -= pr.nz * side * over;
+      const vn = (this.vx * pr.nx + this.vz * pr.nz) * side; // outward speed
+      if (vn > 0) {
+        this.vx -= pr.nx * side * vn * 1.25; this.vz -= pr.nz * side * vn * 1.25;
+        this.hit = Math.max(this.hit, clamp(vn / 12, 0.15, 1));
+        const k = 1 - clamp(vn * 0.012, 0.02, 0.25);
+        this.vx *= k; this.vz *= k;
+      }
+      // scrape: gently align with road tangent
+      const dyaw = wrapAngle(Math.atan2(pr.tx, pr.tz) - this.yaw);
+      if (Math.abs(dyaw) < 1.6) this.yaw = wrapAngle(this.yaw + dyaw * Math.min(1, dt * 2.5));
+    }
+    // final basis speeds for HUD
+    this.vl = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
+    this.vt = this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw);
+    this.speed = Math.hypot(this.vx, this.vz);
+    this._proj = tr.project(this.x, this.z, this.idx);
+
+    // --- ground height / attitude from 4 corner samples
+    const pf = 1.35, ps = 0.85;
+    const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw), cx = Math.cos(this.yaw), cz = -Math.sin(this.yaw);
+    const h = (ax, az) => tr.heightAt(this.x + sx * ax + cx * az, this.z + sz * ax + cz * az, this.idx);
+    const hFL = h(pf, ps), hFR = h(pf, -ps), hRL = h(-pf, ps), hRR = h(-pf, -ps);
+    const hC = h(0, 0);
+    const avg = (hFL + hFR + hRL + hRR) / 4;
+    const yy = Math.max(avg, hC, Math.max(hFL, hFR, hRL, hRR) - 0.10) + 0.03;   // lift a touch, never below road
+    const pitchT = Math.atan2(((hFL + hFR) - (hRL + hRR)) / 2, pf * 2);
+    const rollT = Math.atan2(((hFL + hRL) - (hFR + hRR)) / 2, ps * 2);
+    const k = Math.min(1, dt * 12);
+    this.y += (yy - this.y) * k;
+    if (this.y < yy) this.y = yy;                 // snap up instantly (no more sinking into the road)
+    this.pitch += (pitchT - this.pitch) * k;
+    this.roll += (rollT - this.roll) * k;
+
+    // --- engine model for HUD / sound
+    const frac = clamp(Math.abs(this.vl) / this.vmax, 0, 1);
+    const bps = [0, 0.12, 0.24, 0.38, 0.54, 0.74, 1.0001];
+    let g = 1; for (let k2 = 1; k2 < bps.length - 1; k2++) if (frac >= bps[k2]) g = k2 + 1;
+    const gl = bps[g - 1], gh = bps[g];
+    const rpmT = 1400 + 6400 * clamp((frac - gl) / (gh - gl), 0, 1) * (0.78 + 0.22 * throttle);
+    this.gear = this.vl < -0.5 ? -1 : g;
+    this.rpm += (rpmT - this.rpm) * Math.min(1, dt * 9);
+    this.throttle = throttle; this.braking = brake;
+
+    // --- lap logic
+    const pi = this._proj.i, n = tr.n;
+    this.progress = this._proj.s / tr.length;
+    this.wrongWay = (this._proj.tx * Math.sin(this.yaw) + this._proj.tz * Math.cos(this.yaw)) < -0.3 && this.speed > 3;
+    if (!this.running && (throttle > 0 || this.speed > 1)) this.running = true;
+    if (this.running) this.lapTime += dt;
+    if (pi > n * 0.45 && pi < n * 0.55) this.halfway = true;
+    this.lapEvent = 0;
+    if (this.prevIdx > n * 0.75 && pi < n * 0.25) {
+      if (this.halfway) {
+        this.lap++; this.lastTime = this.lapTime;
+        if (!this.bestTime || this.lapTime < this.bestTime) this.bestTime = this.lapTime;
+        this.lapEvent = 1;
+      }
+      this.halfway = false; this.lapTime = 0;
+    } else if (this.prevIdx < n * 0.25 && pi > n * 0.75) {
+      this.halfway = false; // went backwards over the line
+    }
+    this.prevIdx = pi;
+  }
+}
