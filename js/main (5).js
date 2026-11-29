@@ -7,7 +7,7 @@ import { CARS, SPEED_CAP_KMH, Track, CarPhysics, wrapAngle } from './core.js';
    ONLINE SETUP (optional) — paste your Supabase project values here (2 places)
    Supabase dashboard > Project Settings > API
    ============================================================================ */
-const SUPABASE_URL = '';        // 1/2  e.g. 'https://abcd1234.supabase.co'
+const SUPABASE_URL = 'https://bbovslpnztrhtgcaddom.supabase.co';        // 1/2  e.g. 'https://abcd1234.supabase.co'
 const SUPABASE_ANON_KEY = '';   // 2/2  the publishable key (sb_publishable_...) or the legacy anon key
 
 /* ============================== helpers / storage ============================== */
