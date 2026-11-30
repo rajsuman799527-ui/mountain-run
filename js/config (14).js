@@ -1,0 +1,7 @@
+// ============================================================================
+//  ONLINE SETTINGS  (Supabase)  -  paste your values here ONCE.
+//  This file never changes when the game files are updated.
+//  Supabase dashboard > Connect  (URL)  and  Settings > API Keys  (publishable key)
+// ============================================================================
+export const SUPABASE_URL = '';        // e.g. 'https://abcd1234.supabase.co'
+export const SUPABASE_ANON_KEY = '';   // the publishable key: 'sb_publishable_...'
